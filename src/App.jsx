@@ -923,8 +923,8 @@ export default function App() {
     }
   };
 
-  // Run analysis from Paste screen
-  const handleAnalyse = () => {
+  // Run analysis from Paste screen (calls Express backend /api/analyze with client fallback)
+  const handleAnalyse = async () => {
     setPasteError('');
     const trimmed = requestText.trim();
 
@@ -940,15 +940,32 @@ export default function App() {
     setIsAnalyzing(true);
     setLoadingStep(0);
 
-    const t1 = setTimeout(() => setLoadingStep(1), 500);
-    const t2 = setTimeout(() => setLoadingStep(2), 1000);
-    const t3 = setTimeout(() => {
+    const t1 = setTimeout(() => setLoadingStep(1), 450);
+    const t2 = setTimeout(() => setLoadingStep(2), 900);
+
+    try {
       if (simulateError) {
-        setIsAnalyzing(false);
-        setPasteError('Analysis service temporarily unavailable (simulated API error). Please retry.');
-        return;
+        throw new Error('Analysis service temporarily unavailable (simulated API error). Please retry.');
       }
-      const result = analyzeClientRequest(trimmed);
+
+      let result = null;
+      try {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: trimmed }),
+        });
+        if (res.ok) {
+          result = await res.json();
+        }
+      } catch {
+        // Fallback to local analyzer if backend server is offline
+      }
+
+      if (!result) {
+        result = analyzeClientRequest(trimmed);
+      }
+
       setAnalysis(result);
       setPendingChange(null);
       setApprovalLog([]);
@@ -956,13 +973,13 @@ export default function App() {
       setIsAnalyzing(false);
       setActiveTab('review');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 1550);
-
-    return () => {
+    } catch (err) {
+      setIsAnalyzing(false);
+      setPasteError(err.message || 'Analysis failed. Please retry.');
+    } finally {
       clearTimeout(t1);
       clearTimeout(t2);
-      clearTimeout(t3);
-    };
+    }
   };
 
   // Stage a quick answer choice for explicit user approval
