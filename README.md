@@ -1,16 +1,38 @@
-# React + Vite
+# BriefReady — Minimalist Client Brief Engine
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Built by **Team COMMIT & CHILL** (Jainil Mehta, Aashcharya Kamble, Sanika Jadhav).
 
-Currently, two official plugins are available:
+BriefReady turns messy client requests into an editable brief, deliverables checklist, and prioritized client questions—enforcing **"no proof, no Confirmed."**
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## Backend, AI & Database (`server/`)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### AI Model & APIs
+- **AI Model**: Google Gemini **`gemini-2.5-flash`** (structured JSON output via `@google/genai`, server-side API key only, pasted text wrapped as untrusted data)
+- **Database & Auth**: **Supabase** (PostgreSQL with Row Level Security + JWT authentication via `@supabase/supabase-js`)
+- **REST Endpoints**:
+  - `GET /api/health` — Service, AI, and DB configuration status
+  - `POST /api/analyze` — Accepts `{ "text": "..." }` (`20–10,000` chars) and returns `items` (`Confirmed` / `Unclear` / `Missing`), `vagueMatches`, `contradictions`, `questions`, and `checklist`
+  - `POST /api/reply` — Tracks client replies and promotes `Unclear`/`Missing` points to `Confirmed` only when a verbatim quote exists in the reply
+  - `GET /api/briefs`, `POST /api/briefs`, `DELETE /api/briefs/:id` — Authenticated brief history (RLS-enforced)
 
-## Expanding the Oxlint configuration
+### Key Backend Libraries
+- `express` — Node.js HTTP server & routing
+- `zod` — Request bounds (`20–10,000` chars) and strict AI JSON schema validation
+- `@google/genai` — Official Google Gemini SDK
+- `@supabase/supabase-js` — Supabase Auth & PostgreSQL client
+- `cors` — Configurable cross-origin allowlist (`CORS_ORIGIN`)
+- `helmet` — HTTP security headers
+- `express-rate-limit` — API rate limiting (`60` requests/min on `/api`)
+- `dotenv` — Environment variable management
+- `vitest` & `supertest` — Automated unit & API test suite
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+### Aashcharya Kamble's Contributions (AI, Backend & Database Lead)
+- Built the Express backend in `server/` with `POST /api/analyze`, `POST /api/reply`, and `/api/briefs`
+- Integrated Gemini Flash (`gemini-2.5-flash`) with Zod schema validation and deterministic fallback
+- Implemented server-side quote verification (*"no proof, no Confirmed"*, case- and whitespace-insensitive)
+- Built contradiction alerts (e.g., one-page vs. separate pages, urgency vs. complex scope, low budget vs. custom features) and reply tracking
+- Added input length limits, rate limiting, `helmet`, `cors`, and zero-request-text server logging
+- Designed the Supabase PostgreSQL schema (`briefs`, `brief_replies`) with Row Level Security policies and JWT auth middleware
+- Wrote 12 Vitest unit & integration tests covering quote verification, Zod validation, contradictions, reply tracking, and API endpoints

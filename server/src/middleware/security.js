@@ -5,7 +5,13 @@ import rateLimit from 'express-rate-limit';
 export function configureSecurityMiddleware(app) {
   app.use(helmet());
 
-  const allowedOrigin = process.env.CORS_ORIGIN || 'http://localhost:5173';
+  const rawOrigin = process.env.CORS_ORIGIN || 'http://localhost:5173';
+  const allowedOrigin =
+    rawOrigin === '*'
+      ? '*'
+      : rawOrigin.includes(',')
+        ? rawOrigin.split(',').map((o) => o.trim()).filter(Boolean)
+        : rawOrigin;
   app.use(
     cors({
       origin: allowedOrigin,
