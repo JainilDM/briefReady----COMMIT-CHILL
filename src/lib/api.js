@@ -41,9 +41,9 @@ export async function requestBackendAnalysis(rawText) {
     analyzedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 }
-
 export async function saveBriefToSupabase({ briefId, userId, rawRequest, analysisJson }) {
   if (!supabase || !userId || userId === 'guest_session') return null;
+
 
   const payload = {
     user_id: userId,
@@ -71,4 +71,32 @@ export async function saveBriefToSupabase({ briefId, userId, rawRequest, analysi
     if (error) throw error;
     return data;
   }
+}
+
+export async function getSavedBriefs(userId) {
+  if (!supabase || !userId || userId === 'guest_session') return [];
+
+  const { data, error } = await supabase
+    .from('briefs')
+    .select('id, title, raw_request, analysis_json, updated_at')
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false });
+
+  if (error) throw error;
+  return data || [];
+}
+
+export async function deleteSavedBrief(briefId, userId) {
+  if (!supabase || !briefId || !userId || userId === 'guest_session') {
+    return false;
+  }
+
+  const { error } = await supabase
+    .from('briefs')
+    .delete()
+    .eq('id', briefId)
+    .eq('user_id', userId);
+
+  if (error) throw error;
+  return true;
 }

@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { supabase } from './lib/supabase';
-import { requestBackendAnalysis, saveBriefToSupabase } from './lib/api';
+import {
+  requestBackendAnalysis,
+  saveBriefToSupabase,
+  getSavedBriefs,
+  deleteSavedBrief,
+} from './lib/api';
 import {
   Shield,
   Sparkles,
@@ -920,6 +925,9 @@ export default function App() {
   // Review screen state
   const [analysis, setAnalysis] = useState(() => analyzeClientRequest(SAMPLE_REQUESTS[0].text));
   const [savedBriefId, setSavedBriefId] = useState(null);
+  const [savedBriefs, setSavedBriefs] = useState([]);
+const [historyLoading, setHistoryLoading] = useState(false);
+const [historyError, setHistoryError] = useState('');
   const [statusFilter, setStatusFilter] = useState('All'); // 'All' | 'Confirmed' | 'Unclear' | 'Missing'
   const [highlightedTerm, setHighlightedTerm] = useState(null);
   const [showChecklist, setShowChecklist] = useState(false);
@@ -1230,6 +1238,7 @@ export default function App() {
               { id: 'overview', label: 'Overview' },
               { id: 'paste', label: 'Paste Request' },
               { id: 'review', label: 'Review Brief' },
+              { id: 'history', label: 'History' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -1273,6 +1282,7 @@ export default function App() {
             { id: 'overview', label: 'Overview' },
             { id: 'paste', label: 'Paste' },
             { id: 'review', label: 'Review' },
+            { id: 'history', label: 'History' },
           ].map((tab) => (
             <button
               key={tab.id}
