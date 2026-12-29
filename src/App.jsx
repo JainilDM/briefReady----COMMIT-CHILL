@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { supabase } from './lib/supabase';
+import { requestBackendAnalysis, saveBriefToSupabase } from './lib/api';
 import {
   Shield,
   Sparkles,
@@ -633,7 +635,7 @@ function AuthModal({ isOpen, onClose, user, onAuthSuccess, onSignOut }) {
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -649,20 +651,58 @@ function AuthModal({ isOpen, onClose, user, onAuthSuccess, onSignOut }) {
       setError('Please enter your name to create an account.');
       return;
     }
+    if (!supabase) {
+      setError('Supabase keys missing in .env file.');
+      return;
+    }
 
     setSubmitting(true);
-    setTimeout(() => {
-      const authUser = {
-        id: 'sb_' + Math.random().toString(36).slice(2, 10),
-        name: mode === 'signup' ? name.trim() : email.split('@')[0],
+
+    if (mode === 'signup') {
+      const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
-        isGuest: false,
-        provider: 'Supabase Auth',
-      };
-      onAuthSuccess(authUser);
+        password,
+        options: { data: { name: name.trim() } },
+      });
       setSubmitting(false);
-      onClose();
-    }, 550);
+      if (signUpError) {
+        setError(signUpError.message);
+        return;
+      }
+      if (data?.user) {
+        onAuthSuccess({
+          id: data.user.id,
+          name: name.trim(),
+          email: data.user.email,
+          isGuest: false,
+          provider: 'Supabase Auth',
+        });
+      }
+    } else {
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      setSubmitting(false);
+      if (signInError) {
+        setError(signInError.message);
+        return;
+      }
+      if (data?.user) {
+        onAuthSuccess({
+          id: data.user.id,
+          name: data.user.user_metadata?.name || data.user.email.split('@')[0],
+          email: data.user.email,
+          isGuest: false,
+          provider: 'Supabase Auth',
+        });
+      }
+    }
+
+    setName('');
+    setEmail('');
+    setPassword('');
+    onClose();
   };
 
   const handleGuest = () => {
@@ -700,7 +740,7 @@ function AuthModal({ isOpen, onClose, user, onAuthSuccess, onSignOut }) {
             <div className="p-4 rounded-xl bg-[#f4faff] border border-[#bae6fd] space-y-1 text-xs">
               <p className="font-bold text-sm">{user.name}</p>
               <p className="text-[#0c4a6e]/70">{user.email}</p>
-              <p className="text-[#0284c7] pt-1">Mode: {user.isGuest ? 'Guest Access' : 'Authenticated'}</p>
+              <p className="text-[#0284c7] pt-1">Mode: {user.isGuest ? 'Guest Access' : 'Authenticated (Supabase)'}</p>
             </div>
             <button
               onClick={() => {
@@ -722,7 +762,6 @@ function AuthModal({ isOpen, onClose, user, onAuthSuccess, onSignOut }) {
               Save editable briefs, track client replies, and sync across devices.
             </p>
 
-            {/* Mode Switcher */}
             <div className="grid grid-cols-2 p-1 rounded-xl bg-[#f4faff] border border-[#bae6fd] mb-5 text-xs">
               <button
                 type="button"
@@ -764,7 +803,7 @@ function AuthModal({ isOpen, onClose, user, onAuthSuccess, onSignOut }) {
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Jainil Patel"
+                    placeholder="Jainil Mehta"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#f4faff] border border-[#bae6fd] text-xs focus:outline-none focus:ring-2 focus:ring-[#0ea5e9]"
                   />
                 </div>
@@ -839,7 +878,7 @@ function AuthModal({ isOpen, onClose, user, onAuthSuccess, onSignOut }) {
             </button>
 
             <p className="mt-4 text-[10px] text-center text-[#0c4a6e]/55 leading-relaxed">
-              Security note: Zero secret keys in frontend. Client uses public Supabase anon-key-only
+              Security note: Zero secret keys in frontend. Client uses public Supabase publishable-key-only
               session flow; AI &amp; DB mutations run via server-side API.
             </p>
           </>
@@ -880,6 +919,7 @@ export default function App() {
 
   // Review screen state
   const [analysis, setAnalysis] = useState(() => analyzeClientRequest(SAMPLE_REQUESTS[0].text));
+  const [savedBriefId, setSavedBriefId] = useState(null);
   const [statusFilter, setStatusFilter] = useState('All'); // 'All' | 'Confirmed' | 'Unclear' | 'Missing'
   const [highlightedTerm, setHighlightedTerm] = useState(null);
   const [showChecklist, setShowChecklist] = useState(false);
@@ -914,7 +954,10 @@ export default function App() {
     }
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
     setUser(null);
     try {
       localStorage.removeItem('briefready_user');
@@ -923,7 +966,11 @@ export default function App() {
     }
   };
 
+<<<<<<< HEAD
   // Run analysis from Paste screen (calls Express backend /api/analyze with client fallback)
+=======
+  // Run analysis from Paste screen
+>>>>>>> 5a0833b (Connect frontend to /api/analyze and Supabase briefs persistence)
   const handleAnalyse = async () => {
     setPasteError('');
     const trimmed = requestText.trim();
@@ -934,6 +981,10 @@ export default function App() {
     }
     if (trimmed.length < 20) {
       setPasteError('Please paste a slightly longer client message (at least 20 characters) for accurate quote extraction.');
+      return;
+    }
+    if (trimmed.length > 10000) {
+      setPasteError('Message is too long (maximum 10,000 characters). Please trim it down and try again.');
       return;
     }
 
@@ -948,6 +999,7 @@ export default function App() {
         throw new Error('Analysis service temporarily unavailable (simulated API error). Please retry.');
       }
 
+<<<<<<< HEAD
       let result = null;
       try {
         const res = await fetch('/api/analyze', {
@@ -966,6 +1018,31 @@ export default function App() {
         result = analyzeClientRequest(trimmed);
       }
 
+=======
+      let result;
+      try {
+        result = await requestBackendAnalysis(trimmed);
+      } catch {
+        result = analyzeClientRequest(trimmed);
+      }
+
+      let newBriefId = null;
+      if (user && !user.isGuest) {
+        try {
+          const saved = await saveBriefToSupabase({
+            briefId: null,
+            userId: user.id,
+            rawRequest: trimmed,
+            analysisJson: result,
+          });
+          newBriefId = saved?.id || null;
+        } catch (dbErr) {
+          console.warn('Supabase save skipped:', dbErr.message);
+        }
+      }
+
+      setSavedBriefId(newBriefId);
+>>>>>>> 5a0833b (Connect frontend to /api/analyze and Supabase briefs persistence)
       setAnalysis(result);
       setPendingChange(null);
       setApprovalLog([]);
@@ -975,7 +1052,11 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setIsAnalyzing(false);
+<<<<<<< HEAD
       setPasteError(err.message || 'Analysis failed. Please retry.');
+=======
+      setPasteError(err.message || 'Analysis failed. Please try again.');
+>>>>>>> 5a0833b (Connect frontend to /api/analyze and Supabase briefs persistence)
     } finally {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -1008,24 +1089,24 @@ export default function App() {
   };
 
   // Approve staged change
-  const handleApproveChange = () => {
+  const handleApproveChange = async () => {
     if (!pendingChange) return;
-    setAnalysis((prev) => ({
-      ...prev,
-      items: prev.items.map((item) =>
+    const updatedAnalysis = {
+      ...analysis,
+      items: analysis.items.map((item) =>
         item.id === pendingChange.targetItemId
           ? {
               ...item,
               status: 'Confirmed',
               value: pendingChange.newValue,
-              quote:
-                item.quote ||
-                `Approved via ${pendingChange.source}`,
+              quote: item.quote || `Approved via ${pendingChange.source}`,
               summary: 'Confirmed and approved by user.',
             }
           : item
       ),
-    }));
+    };
+
+    setAnalysis(updatedAnalysis);
     setApprovalLog((prev) => [
       {
         id: Date.now(),
@@ -1035,6 +1116,19 @@ export default function App() {
       ...prev,
     ]);
     setPendingChange(null);
+
+    if (user && !user.isGuest && savedBriefId) {
+      try {
+        await saveBriefToSupabase({
+          briefId: savedBriefId,
+          userId: user.id,
+          rawRequest: updatedAnalysis.originalText,
+          analysisJson: updatedAnalysis,
+        });
+      } catch (dbErr) {
+        console.warn('Supabase update skipped:', dbErr.message);
+      }
+    }
   };
 
   const toggleChecklistItem = (id) => {
