@@ -9,6 +9,14 @@ export function createApp() {
   configureSecurityMiddleware(app);
   app.use(express.json({ limit: '64kb' }));
 
+  app.get('/', (_req, res) => {
+    res.json({
+      status: 'ok',
+      service: 'briefready-backend',
+      endpoints: ['/api/health', '/api/analyze', '/api/reply', '/api/briefs'],
+    });
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',

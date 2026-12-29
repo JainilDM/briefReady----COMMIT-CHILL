@@ -966,11 +966,7 @@ export default function App() {
     }
   };
 
-<<<<<<< HEAD
-  // Run analysis from Paste screen (calls Express backend /api/analyze with client fallback)
-=======
   // Run analysis from Paste screen
->>>>>>> 5a0833b (Connect frontend to /api/analyze and Supabase briefs persistence)
   const handleAnalyse = async () => {
     setPasteError('');
     const trimmed = requestText.trim();
@@ -999,26 +995,6 @@ export default function App() {
         throw new Error('Analysis service temporarily unavailable (simulated API error). Please retry.');
       }
 
-<<<<<<< HEAD
-      let result = null;
-      try {
-        const res = await fetch('/api/analyze', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: trimmed }),
-        });
-        if (res.ok) {
-          result = await res.json();
-        }
-      } catch {
-        // Fallback to local analyzer if backend server is offline
-      }
-
-      if (!result) {
-        result = analyzeClientRequest(trimmed);
-      }
-
-=======
       let result;
       try {
         result = await requestBackendAnalysis(trimmed);
@@ -1042,7 +1018,6 @@ export default function App() {
       }
 
       setSavedBriefId(newBriefId);
->>>>>>> 5a0833b (Connect frontend to /api/analyze and Supabase briefs persistence)
       setAnalysis(result);
       setPendingChange(null);
       setApprovalLog([]);
@@ -1052,11 +1027,7 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setIsAnalyzing(false);
-<<<<<<< HEAD
-      setPasteError(err.message || 'Analysis failed. Please retry.');
-=======
       setPasteError(err.message || 'Analysis failed. Please try again.');
->>>>>>> 5a0833b (Connect frontend to /api/analyze and Supabase briefs persistence)
     } finally {
       clearTimeout(t1);
       clearTimeout(t2);
