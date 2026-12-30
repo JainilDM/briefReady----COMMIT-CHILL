@@ -12,7 +12,7 @@ router.get('/', requireAuth, async (req, res) => {
 
   const { data, error } = await supabase
     .from('briefs')
-    .select('id, title, original_text, analysis, created_at, updated_at')
+    .select('id, title, raw_request, analysis_json, status, created_at, updated_at')
     .eq('user_id', req.user.id)
     .order('updated_at', { ascending: false });
 
@@ -41,8 +41,8 @@ router.post('/', requireAuth, async (req, res) => {
     .insert({
       user_id: req.user.id,
       title: parsed.data.title,
-      original_text: parsed.data.originalText,
-      analysis: parsed.data.analysis,
+      raw_request: parsed.data.originalText,
+      analysis_json: parsed.data.analysis,
     })
     .select('id, title, created_at, updated_at')
     .single();
