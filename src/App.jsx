@@ -926,8 +926,11 @@ export default function App() {
   const [analysis, setAnalysis] = useState(() => analyzeClientRequest(SAMPLE_REQUESTS[0].text));
   const [savedBriefId, setSavedBriefId] = useState(null);
   const [savedBriefs, setSavedBriefs] = useState([]);
-const [historyLoading, setHistoryLoading] = useState(false);
-const [historyError, setHistoryError] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [historyActionError, setHistoryActionError] = useState('');
+  const [deletingBriefId, setDeletingBriefId] = useState(null);
+  const [historyReloadKey, setHistoryReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState('All'); // 'All' | 'Confirmed' | 'Unclear' | 'Missing'
   const [highlightedTerm, setHighlightedTerm] = useState(null);
   const [showChecklist, setShowChecklist] = useState(false);
@@ -945,6 +948,8 @@ const [historyError, setHistoryError] = useState('');
     'Checking contradictions & missing scope...',
   ];
 
+  const canViewHistory = Boolean(user && !user.isGuest && user.id);
+
   // Parallax scroll listener
   useEffect(() => {
     const onScroll = () => setScrollY(window.scrollY || 0);
@@ -952,9 +957,38 @@ const [historyError, setHistoryError] = useState('');
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  useEffect(() => {
+    if (activeTab !== 'history' || !canViewHistory) return undefined;
+
+    let cancelled = false;
+
+    getSavedBriefs(user.id)
+      .then((briefs) => {
+        if (!cancelled) setSavedBriefs(briefs);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setHistoryError(error?.message || 'Could not load saved briefs. Please try again.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, canViewHistory, historyReloadKey, user?.id]);
+
   // Persist user
   const handleAuthSuccess = (authUser) => {
     setUser(authUser);
+    if (activeTab === 'history' && !authUser.isGuest) {
+      setHistoryLoading(true);
+      setHistoryError('');
+      setHistoryActionError('');
+      setHistoryReloadKey((key) => key + 1);
+    }
     try {
       localStorage.setItem('briefready_user', JSON.stringify(authUser));
     } catch {
@@ -967,10 +1001,79 @@ const [historyError, setHistoryError] = useState('');
       await supabase.auth.signOut();
     }
     setUser(null);
+    setSavedBriefs([]);
+    setHistoryLoading(false);
+    setHistoryError('');
+    setHistoryActionError('');
+    setDeletingBriefId(null);
     try {
       localStorage.removeItem('briefready_user');
     } catch {
       // ignore
+    }
+  };
+
+  const refreshHistory = () => {
+    setHistoryLoading(true);
+    setHistoryError('');
+    setHistoryActionError('');
+    setHistoryReloadKey((key) => key + 1);
+  };
+
+  const navigateToTab = (tabId) => {
+    if (tabId === 'history' && canViewHistory) refreshHistory();
+    setActiveTab(tabId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleHistorySignIn = async () => {
+    if (user?.isGuest) await handleSignOut();
+    setAuthModalOpen(true);
+  };
+
+  const handleOpenSavedBrief = (brief) => {
+    const savedAnalysis = brief.analysis_json;
+    const items = savedAnalysis?.items || savedAnalysis?.points;
+
+    if (!savedAnalysis || typeof savedAnalysis !== 'object' || !Array.isArray(items)) {
+      setHistoryActionError('This saved brief does not contain valid analysis data.');
+      return;
+    }
+
+    setHistoryActionError('');
+    setAnalysis({
+      ...savedAnalysis,
+      originalText: savedAnalysis.originalText || brief.raw_request || '',
+      vagueMatches: Array.isArray(savedAnalysis.vagueMatches) ? savedAnalysis.vagueMatches : [],
+      items,
+      contradictions: Array.isArray(savedAnalysis.contradictions) ? savedAnalysis.contradictions : [],
+      questions: Array.isArray(savedAnalysis.questions) ? savedAnalysis.questions : [],
+      checklist: Array.isArray(savedAnalysis.checklist) ? savedAnalysis.checklist : [],
+      analyzedAt: savedAnalysis.analyzedAt || 'Previously saved',
+    });
+    setSavedBriefId(brief.id);
+    setPendingChange(null);
+    setApprovalLog([]);
+    setStatusFilter('All');
+    setShowChecklist(false);
+    setActiveTab('review');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteSavedBrief = async (brief) => {
+    if (!canViewHistory) return;
+
+    setDeletingBriefId(brief.id);
+    setHistoryActionError('');
+    try {
+      const deleted = await deleteSavedBrief(brief.id, user.id);
+      if (!deleted) throw new Error('Could not delete this brief. Please try again.');
+      setSavedBriefs((current) => current.filter((savedBrief) => savedBrief.id !== brief.id));
+      if (savedBriefId === brief.id) setSavedBriefId(null);
+    } catch (error) {
+      setHistoryActionError(error?.message || 'Could not delete this brief. Please try again.');
+    } finally {
+      setDeletingBriefId(null);
     }
   };
 
@@ -1242,10 +1345,7 @@ const [historyError, setHistoryError] = useState('');
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => navigateToTab(tab.id)}
                 className={`px-3.5 py-1.5 rounded-lg text-xs transition-all ${
                   activeTab === tab.id
                     ? 'bg-white text-[#0284c7] font-bold shadow-sm'
@@ -1286,10 +1386,7 @@ const [historyError, setHistoryError] = useState('');
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => {
-                setActiveTab(tab.id);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onClick={() => navigateToTab(tab.id)}
               className={`flex-1 py-2 text-center text-xs rounded-lg transition-all ${
                 activeTab === tab.id
                   ? 'bg-[#e6f4fe] text-[#0284c7] font-bold'
@@ -1646,6 +1743,165 @@ const [historyError, setHistoryError] = useState('');
               </div>
             </div>
           </div>
+        </main>
+      )}
+
+      {activeTab === 'history' && (
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 animate-fadeIn">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div>
+              <span className="text-[11px] uppercase tracking-widest text-[#0284c7]">
+                Your saved work
+              </span>
+              <h1 className="text-2xl sm:text-3xl font-bold mt-1 mb-2">Brief History</h1>
+              <p className="text-xs text-[#0c4a6e]/75">
+                Reopen saved briefs or remove ones you no longer need.
+              </p>
+            </div>
+            {canViewHistory && (
+              <button
+                type="button"
+                onClick={refreshHistory}
+                disabled={historyLoading}
+                className="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-white hover:bg-[#e6f4fe] border border-[#bae6fd] text-xs font-bold text-[#0c4a6e] disabled:opacity-60 flex items-center gap-2"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-[#0284c7] ${historyLoading ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
+            )}
+          </div>
+
+          {!canViewHistory ? (
+            <div className="rounded-2xl bg-white/90 border border-[#bae6fd] p-6 sm:p-8 text-center shadow-sm">
+              <div className="mx-auto mb-3 w-11 h-11 rounded-xl bg-[#e6f4fe] text-[#0284c7] flex items-center justify-center">
+                <FileText className="w-5 h-5" />
+              </div>
+              <h2 className="text-base font-bold mb-2">Sign in to view saved briefs</h2>
+              <p className="text-xs text-[#0c4a6e]/70 mb-5">
+                {user?.isGuest
+                  ? 'Guest sessions cannot access saved briefs. Sign in with your account to continue.'
+                  : 'Saved briefs are available to signed-in users and stay linked to your account.'}
+              </p>
+              <button
+                type="button"
+                onClick={handleHistorySignIn}
+                className="px-4 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-bold inline-flex items-center gap-2"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                Sign in
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {historyLoading && (
+                <div role="status" className="p-4 rounded-xl bg-[#e6f4fe] border border-[#bae6fd] text-xs text-[#0284c7] flex items-center gap-2">
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  Loading saved briefs...
+                </div>
+              )}
+
+              {historyError && (
+                <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span>{historyError}</span>
+                  <button
+                    type="button"
+                    onClick={refreshHistory}
+                    disabled={historyLoading}
+                    className="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-bold disabled:opacity-60"
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+
+              {historyActionError && (
+                <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                  {historyActionError}
+                </div>
+              )}
+
+              {!historyLoading && !historyError && savedBriefs.length === 0 && (
+                <div className="rounded-2xl bg-white/90 border border-[#bae6fd] p-6 sm:p-8 text-center shadow-sm">
+                  <div className="mx-auto mb-3 w-11 h-11 rounded-xl bg-[#e6f4fe] text-[#0284c7] flex items-center justify-center">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <h2 className="text-base font-bold mb-2">No saved briefs yet</h2>
+                  <p className="text-xs text-[#0c4a6e]/70 mb-5">
+                    Analyse a request while signed in and it will appear here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('paste')}
+                    className="px-4 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-bold"
+                  >
+                    Start a new brief
+                  </button>
+                </div>
+              )}
+
+              {savedBriefs.length > 0 && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {savedBriefs.map((brief) => {
+                    const preview = brief.raw_request || brief.analysis_json?.originalText || '';
+                    const updatedAt = brief.updated_at
+                      ? new Date(brief.updated_at).toLocaleString()
+                      : 'Date unavailable';
+
+                    return (
+                      <article
+                        key={brief.id}
+                        className="rounded-2xl bg-white/95 border border-[#bae6fd] p-5 shadow-sm flex flex-col"
+                      >
+                        <div className="flex items-start gap-3 mb-3">
+                          <div className="w-9 h-9 rounded-xl bg-[#e6f4fe] text-[#0284c7] flex items-center justify-center shrink-0">
+                            <FileText className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h2 className="font-bold text-sm truncate">
+                              {brief.title || 'Untitled brief'}
+                            </h2>
+                            <p className="mt-1 text-[10px] text-[#0c4a6e]/60 flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              Updated {updatedAt}
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-[#0c4a6e]/75 leading-relaxed mb-5 line-clamp-3">
+                          {preview || 'No original request text was saved.'}
+                        </p>
+
+                        <div className="mt-auto flex items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenSavedBrief(brief)}
+                            className="px-3.5 py-2 rounded-xl bg-[#e6f4fe] hover:bg-[#bae6fd]/70 border border-[#bae6fd] text-xs font-bold text-[#0284c7] inline-flex items-center gap-1.5"
+                          >
+                            Open brief
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSavedBrief(brief)}
+                            disabled={historyLoading || deletingBriefId !== null}
+                            aria-label={`Delete ${brief.title || 'saved brief'}`}
+                            className="px-3 py-2 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 disabled:opacity-60 inline-flex items-center gap-1.5"
+                          >
+                            {deletingBriefId === brief.id ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <X className="w-3.5 h-3.5" />
+                            )}
+                            Delete
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </main>
       )}
 
