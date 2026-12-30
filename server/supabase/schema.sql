@@ -27,6 +27,10 @@ create table if not exists public.brief_replies (
 alter table public.briefs enable row level security;
 alter table public.brief_replies enable row level security;
 
+revoke all on public.briefs from anon;
+revoke all on public.briefs from public;
+grant select, insert, update, delete on public.briefs to authenticated;
+
 drop policy if exists "Users can view own briefs" on public.briefs;
 create policy "Users can view own briefs"
   on public.briefs for select

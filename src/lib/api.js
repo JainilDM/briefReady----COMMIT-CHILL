@@ -2,6 +2,15 @@ import { supabase } from './supabase';
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
+async function requireCurrentUser(userId) {
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!data.user) throw new Error('Sign in to access saved briefs.');
+  if (data.user.id !== userId) {
+    throw new Error('Your signed-in account does not match the requested brief owner.');
+  }
+}
+
 export async function requestBackendAnalysis(rawText) {
   let accessToken = null;
   if (supabase) {
@@ -44,6 +53,7 @@ export async function requestBackendAnalysis(rawText) {
 export async function saveBriefToSupabase({ briefId, userId, rawRequest, analysisJson }) {
   if (!supabase || !userId || userId === 'guest_session') return null;
 
+  await requireCurrentUser(userId);
 
   const payload = {
     user_id: userId,
@@ -58,6 +68,7 @@ export async function saveBriefToSupabase({ briefId, userId, rawRequest, analysi
       .from('briefs')
       .update(payload)
       .eq('id', briefId)
+      .eq('user_id', userId)
       .select()
       .single();
     if (error) throw error;
@@ -76,6 +87,8 @@ export async function saveBriefToSupabase({ briefId, userId, rawRequest, analysi
 export async function getSavedBriefs(userId) {
   if (!supabase || !userId || userId === 'guest_session') return [];
 
+  await requireCurrentUser(userId);
+
   const { data, error } = await supabase
     .from('briefs')
     .select('id, title, raw_request, analysis_json, updated_at')
@@ -90,6 +103,8 @@ export async function deleteSavedBrief(briefId, userId) {
   if (!supabase || !briefId || !userId || userId === 'guest_session') {
     return false;
   }
+
+  await requireCurrentUser(userId);
 
   const { error } = await supabase
     .from('briefs')
